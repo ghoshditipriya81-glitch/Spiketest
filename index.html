@@ -1,0 +1,135 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mobile Lab Reader</title>
+    <style>
+        :root { --primary: #4a90e2; --success: #28a745; --danger: #dc3545; }
+        body { font-family: -apple-system, sans-serif; background: #f0f2f5; margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+        .container { background: white; width: 100%; max-width: 450px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); padding: 20px; box-sizing: border-box; }
+        h2 { text-align: center; color: #333; margin-top: 0; }
+        select, .btn { width: 100%; height: 50px; font-size: 16px; border-radius: 10px; border: 1px solid #ddd; margin-bottom: 15px; display: block; }
+        .btn { background: var(--primary); color: white; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn:active { transform: scale(0.98); opacity: 0.9; }
+        #imageContainer { position: relative; width: 100%; display: none; margin-bottom: 15px; border-radius: 10px; overflow: hidden; border: 2px solid #ddd; }
+        #preview { width: 100%; display: block; }
+        #crosshair { position: absolute; width: 20px; height: 20px; border: 2px solid white; border-radius: 50%; box-shadow: 0 0 5px black; pointer-events: none; transform: translate(-50%, -50%); display: none; }
+        .instruction { font-size: 14px; color: #666; text-align: center; margin-bottom: 10px; }
+        #result { padding: 15px; border-radius: 10px; text-align: center; font-weight: bold; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🧪 Lab Scanner</h2>
+    
+    <p class="instruction">1. Select test type & take a clear photo.</p>
+    
+    <select id="testType">
+        <option value="kmno4">Potassium Permanganate (Alcohol)</option>
+        <option value="ph">pH Paper (Acid/Base)</option>
+    </select>
+
+    <input type="file" id="imageInput" accept="image/*" capture="environment" style="display:none">
+    <button class="btn" onclick="document.getElementById('imageInput').click()">📸 Take Photo / Upload</button>
+
+    <div id="imageContainer">
+        <img id="preview">
+        <div id="crosshair"></div>
+    </div>
+    
+    <p id="tapHint" class="instruction" style="display:none;">Tap the colored part of the strip on the image above!</p>
+
+    <div id="result"></div>
+</div>
+
+<canvas id="canvas" style="display:none;"></canvas>
+
+<script>
+    const imageInput = document.getElementById('imageInput');
+    const preview = document.getElementById('preview');
+    const imageContainer = document.getElementById('imageContainer');
+    const crosshair = document.getElementById('crosshair');
+    const resultDiv = document.getElementById('result');
+    const tapHint = document.getElementById('tapHint');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    imageInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                preview.src = event.target.result;
+                imageContainer.style.display = 'block';
+                tapHint.style.display = 'block';
+                resultDiv.style.display = 'none';
+                crosshair.style.display = 'none';
+            }
+            reader.readAsDataURL(file);
+        }
+    });
+
+    preview.addEventListener('click', function(e) {
+        // Find position relative to image
+        const rect = preview.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        
+        // Show crosshair
+        crosshair.style.left = x + 'px';
+        crosshair.style.top = y + 'px';
+        crosshair.style.display = 'block';
+
+        // Draw to hidden canvas to get color
+        canvas.width = preview.naturalWidth;
+        canvas.height = preview.naturalHeight;
+        ctx.drawImage(preview, 0, 0);
+
+        // Convert click coordinates to image scale
+        const scaleX = preview.naturalWidth / rect.width;
+        const scaleY = preview.naturalHeight / rect.height;
+        const pixelData = ctx.getImageData(x * scaleX, y * scaleY, 1, 1).data;
+        
+        analyzeColor(pixelData[0], pixelData[1], pixelData[2]);
+    });
+
+    function analyzeColor(r, g, b) {
+        const type = document.getElementById('testType').value;
+        resultDiv.style.display = 'block';
+        let msg = "";
+        let color = "#eee";
+
+        if (type === 'kmno4') {
+            // If it's still deep purple (High R and B, Low G)
+            if (r > 80 && b > 80 && g < 120) {
+                msg = "❌ NO ALCOHOL is detected as paper is still Purple. Hence, safe to drink";
+                color = "#f8d7da";
+            } else {
+                msg = "✅ ALCOHOL DETECTED: Color changed to Brown/Clear. Hence, unsafe to drink.";
+                color = "#d4edda";
+            }
+        } else {
+            // pH Logic
+            if (r > g && r > b) {
+                msg = "Result: ACIDIC (Red/Orange Tone)";
+                color = "#ffcccc";
+            } else if (g > r && g > b) {
+                msg = "Result: NEUTRAL (Green Tone)";
+                color = "#d4edda";
+            } else if (b > r) {
+                msg = "Result: BASIC (Blue/Purple Tone)";
+                color = "#d1ecf1";
+            } else {
+                msg = "Inconclusive - Try another spot";
+            }
+        }
+        resultDiv.innerText = msg;
+        resultDiv.style.backgroundColor = color;
+    }
+</script>
+
+</body>
+</html>
